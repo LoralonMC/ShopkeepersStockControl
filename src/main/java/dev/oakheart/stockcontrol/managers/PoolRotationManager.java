@@ -131,12 +131,10 @@ public class PoolRotationManager {
                 } else if (existing.getPeriodIndex() < expectedPeriod) {
                     // Boundary passed while we were offline — catch up.
                     advance(shop.getShopId(), pool, expectedPeriod, now, RotationCause.ADVANCE);
-                } else if (isActiveListStale(shop.getShopId(), pool, existing)) {
-                    // Period hasn't advanced, but the cached active list no longer reflects
-                    // what selectActive would pick now — typically because the operator added
-                    // items to a previously-empty pool/subpool via /ssc bulk add and reloaded.
-                    // Re-seed at the same period so the rotation reflects the new items
-                    // immediately, without burning the period or resetting counters.
+                } else if (isActiveListStale(pool, existing)) {
+                    // Period hasn't advanced, but the cached active list can't be served: it is
+                    // empty although the pool now has items, or it names a removed item.
+                    // Re-seed at the same period without burning it or resetting counters.
                     repickAtCurrentPeriod(shop.getShopId(), pool, existing, now);
                 } else {
                     // Stored period is current or ahead of the clock (typically from a prior
@@ -252,23 +250,26 @@ public class PoolRotationManager {
     }
 
     /**
-     * Returns true when the cached active items don't reflect what {@code selectActive} would
-     * pick now — typically because the operator added or removed items via {@code /ssc bulk add}
-     * and reloaded.
+     * Returns true when the cached active list can no longer be served: it is empty although
+     * the pool now has items (the operator filled a previously-empty pool/subpool via
+     * {@code /ssc bulk add} and reloaded), or it names an item that was removed from the pool.
      *
-     * <p>Selection is a pure function of (shopId, poolName, periodIndex, config), so the honest
-     * test is simply to re-run it for the stored period and compare. Deliberately <em>not</em>
-     * a size check against {@code pool.getVisible()}: a subpool holding fewer items than the
-     * pool has slots legitimately produces a short list, and treating that as stale re-picks
-     * (and re-pushes packets to every viewer) on every single reload.</p>
+     * <p>Deliberately <em>not</em> "re-run selection for the stored period and compare". The
+     * spotlighted subpool is the seeded draw modulo the subpool count, and flat pools shuffle
+     * the whole key list, so adding one subpool or one item changes the draw for the current
+     * period: comparing would re-roll a live rotation mid-period on any config growth. Nor a
+     * size check against {@code pool.getVisible()}: a subpool holding fewer items than the pool
+     * has slots legitimately produces a short list. Additions to a still-valid rotation show
+     * from the next boundary, or at once with {@code /ssc rotation advance}.</p>
      */
-    private boolean isActiveListStale(String shopId, PoolConfig pool, RotationState existing) {
+    private boolean isActiveListStale(PoolConfig pool, RotationState existing) {
         boolean poolHasItems = !pool.getItems().isEmpty()
                 || pool.getSubpools().values().stream().anyMatch(s -> !s.getItems().isEmpty());
         if (!poolHasItems) return false; // Nothing to pick — leave the empty state alone.
 
-        List<String> expected = RotationScheduler.selectActive(shopId, pool, existing.getPeriodIndex());
-        return !expected.equals(existing.getActiveItems());
+        List<String> active = existing.getActiveItems();
+        if (active.isEmpty()) return true;
+        return active.stream().anyMatch(key -> pool.getItem(key) == null);
     }
 
     /**

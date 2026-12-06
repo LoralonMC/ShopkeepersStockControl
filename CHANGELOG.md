@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-06
+
+### Fixed
+- Adding a subpool (or an item to a flat pool) and reloading no longer re-rolls a pool's current rotation. Since 1.5.0 the reload check re-ran this period's selection and compared it with the stored one, but the spotlighted subpool is the seeded draw modulo the subpool count, so any growth changed the draw and the live rotation was replaced mid-period (seen when `/ssc bulk add` created the Toy Store's `winter_sports` subpool). A reload now re-picks only when the stored active list is empty although the pool has items, or names an item that was removed. Additions to a still-valid rotation show from the next boundary, or at once with `/ssc rotation advance`.
+
 ## [1.5.1] - 2026-11-02
 
 ### Changed

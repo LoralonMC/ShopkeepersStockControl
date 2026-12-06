@@ -20,9 +20,9 @@ public enum RotationCause {
     FORCE,
 
     /**
-     * The period did not change, but the cached active list no longer matched what selection
-     * would pick — typically because items were added to the pool and the config was reloaded.
-     * Counters were left alone.
+     * The period did not change, but the cached active list could no longer be served (it was
+     * empty although the pool now has items, or it named an item removed from the pool) and the
+     * config was reloaded. Counters were left alone.
      */
     REPICK
 }
